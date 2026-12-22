@@ -1,0 +1,27 @@
+{
+  "name": "ghostflag",
+  "version": "0.1.0",
+  "description": "Autonomous overnight multi-agent crew that safely cleans up stale feature flags while you sleep.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@babel/parser": "^8.1.9",
+    "@babel/traverse": "^8.1.8",
+    "@future-agi/omega-core": "^1.9.0",
+    "@future-agi/omega-memory": "^1.9.0",
+    "@future-agi/omega-sdk": "^1.9.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "vitest": "^5.1.2"
+  }
+}

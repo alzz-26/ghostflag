@@ -1,0 +1,11 @@
+.env
+node_modules/
+*.db
+*.db-shm
+*.db-wal
+.ghostflag.lock
+.ghostflag.lock.*
+coverage/
+
+.tirion/
+.agents/
