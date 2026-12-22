@@ -8,13 +8,14 @@ import traverse from '@babel/traverse';
 import { parseSource } from './analyze.js';
 import { isDistinctiveId } from './flag-index.js';
 
-const TEST_FILE = /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__)\//i;
+const TEST_SUFFIX = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const TESTS = new Set(['it', 'test']);
 const GROUPS = new Set(['describe', 'suite']);
 const HOOKS = new Set(['beforeEach', 'beforeAll', 'before', 'afterEach', 'afterAll', 'after']);
 const PREVIEW_LENGTH = 60;
 
-export const isTestFile = (file) => TEST_FILE.test(file);
+export const isTestFile = (file) => TEST_DIR.test(file) || TEST_SUFFIX.test(file);
 
 /** The leading name of a call, so that `it.skip`, `it.each(rows)` and `it.each`rows`` all give `it`. */
 function rootName(node) {

@@ -118,7 +118,28 @@ export function collectReport(store) {
   };
 }
 
-const toMarkdownCell = (value) => String(value).replaceAll('\\', '\\\\').replaceAll('|', String.raw`\|`).replace(/\s*\n\s*/g, ' ');
+function collapseNewlines(text) {
+  if (!text.includes('\n')) return text;
+  const parts = [];
+  let index = 0;
+  while (index < text.length) {
+    const newline = text.indexOf('\n', index);
+    if (newline === -1) {
+      parts.push(text.slice(index));
+      break;
+    }
+    let before = newline;
+    while (before > index && /\s/.test(text[before - 1])) before -= 1;
+    parts.push(text.slice(index, before), ' ');
+    let after = newline + 1;
+    while (after < text.length && /\s/.test(text[after])) after += 1;
+    index = after;
+  }
+  return parts.join('');
+}
+
+const toMarkdownCell = (value) =>
+  collapseNewlines(String(value).replaceAll('\\', '\\\\').replaceAll('|', String.raw`\|`));
 const toMarkdownRow = (cells) => `| ${cells.map(toMarkdownCell).join(' | ')} |`;
 
 function toMarkdownSection({ title, source, columns, rows }) {

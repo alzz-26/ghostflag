@@ -3,8 +3,26 @@ const escapeRegExp = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, String.raw`
 /** Whether an id cannot be an ordinary word, so that finding it in any text means the flag. */
 export const isDistinctiveId = (id) => /[^A-Za-z]/.test(id);
 
+function isAsciiAlnum(character) {
+  return (
+    (character >= 'a' && character <= 'z') ||
+    (character >= 'A' && character <= 'Z') ||
+    (character >= '0' && character <= '9')
+  );
+}
+
 function toCamelCase(id) {
-  return id.replace(/[^A-Za-z0-9]+([A-Za-z0-9])/g, (_, next) => next.toUpperCase());
+  let result = '';
+  let separator = '';
+  for (const character of id) {
+    if (isAsciiAlnum(character)) {
+      result += separator ? character.toUpperCase() : character;
+      separator = '';
+    } else {
+      separator += character;
+    }
+  }
+  return result + separator;
 }
 
 /** Answers "which flags could this piece of source text refer to?" */

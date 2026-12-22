@@ -27,7 +27,7 @@ export function run(command, args, { cwd, env = {}, timeoutMs = 120_000, allowEx
   if (result.error) {
     throw new CommandError(command, args, result.error.message);
   }
-  if (allowExitCodes !== ANY_EXIT_CODE && !allowExitCodes.includes(result.status)) {
+  if (Array.isArray(allowExitCodes) && !allowExitCodes.includes(result.status)) {
     throw new CommandError(command, args, result.stderr.trim() || `exit code ${result.status}`);
   }
   return { stdout: result.stdout, stderr: result.stderr, exitCode: result.status };
