@@ -75,7 +75,8 @@ export function classify(manifest) {
   for (const entry of ordered) {
     const violations = findViolations(entry);
     if (violations.length === 0) {
-      queue.push({ ...entry, rollout: rolloutsOf(entry.definition).prod });
+      const rollout = rolloutsOf(entry.definition).prod;
+      queue.push({ ...entry, rollout, winningValue: entry.definition.winningValue ?? rollout === 100 });
     } else {
       const reason = violations.map(({ rule, detail }) => `${rule}: ${detail}`).join(' | ');
       ledger.push({ flagId: entry.id, violations, reason });

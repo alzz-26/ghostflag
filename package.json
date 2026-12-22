@@ -9,6 +9,8 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "start": "node src/cli.js",
+    "report": "node src/cli.js --report",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

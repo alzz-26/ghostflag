@@ -1,4 +1,4 @@
-import { FLAG_TRAILER } from '../repo/git.js';
+import { describePullRequest } from '../agents/pull-request.js';
 import { STATUS, TERMINAL_STATUSES } from './store.js';
 
 export const STATE = Object.freeze({
@@ -17,7 +17,7 @@ export const NEXT = Object.freeze({
   SKIP: 'SKIP',
 });
 
-const BRANCH_PREFIX = 'ghostflag/';
+export const BRANCH_PREFIX = 'ghostflag/';
 
 /** Uncommitted work on a branch GhostFlag does not own. It may be a person's, so it is never deleted. */
 export class ForeignChangesError extends Error {
@@ -34,6 +34,14 @@ export class ForeignChangesError extends Error {
 export function branchForFlag(flagId) {
   const encoded = encodeURIComponent(flagId).replaceAll('~', '%7E').replaceAll('*', '%2A');
   return `${BRANCH_PREFIX}${encoded}`;
+}
+
+/** Makes the worktree clean before a checkout, or throws when the changes in it are not GhostFlag's. */
+export function claimWorktree(git) {
+  if (!git.isDirty()) return;
+  const branch = git.currentBranch();
+  if (!branch.startsWith(BRANCH_PREFIX)) throw new ForeignChangesError(branch);
+  git.discardChanges();
 }
 
 function isPushed(git, localSha, remoteSha) {
@@ -87,15 +95,14 @@ function restartSurgery(context) {
 }
 
 /** Looks for an open pull request again right before creating one, so a crash cannot cause two. */
-async function openPullRequest({ flagId, branch, github, baseBranch, save }, headSha) {
+async function openPullRequest({ flagId, branch, github, baseBranch, mergePolicy, store, save }, headSha) {
   const existing = (await github.findPullRequests(branch)).find((pull) => pull.isOpen);
   const pull =
     existing ??
     (await github.createPullRequest({
       branch,
       baseBranch,
-      title: `chore(flags): remove stale flag ${flagId}`,
-      body: `Removes the stale feature flag \`${flagId}\`.\n\n${FLAG_TRAILER}: ${flagId}`,
+      ...describePullRequest({ flagId, metrics: store.getMetrics(flagId), mergePolicy }),
     }));
   save({ status: STATUS.PR_OPEN, branch, prNumber: pull.number, headSha });
   return NEXT.SONAR_GATE;
@@ -142,7 +149,7 @@ const HANDLERS = {
  * Works out where a flag's cleanup stopped, finishes the interrupted step, and says what to do next.
  * Running it again after a crash at any point is safe.
  */
-export async function reconcileFlag({ flagId, store, git, github, baseBranch }) {
+export async function reconcileFlag({ flagId, store, git, github, baseBranch, mergePolicy }) {
   const record = store.getFlag(flagId);
   if (!record) throw new Error(`Flag "${flagId}" was never approved by the classifier`);
   if (TERMINAL_STATUSES.has(record.status)) {
@@ -161,6 +168,7 @@ export async function reconcileFlag({ flagId, store, git, github, baseBranch }) 
   }
 
   const save = (changes) => store.saveFlag(flagId, changes);
-  const next = await HANDLERS[state]({ flagId, branch, facts, git, github, baseBranch, save });
+  const context = { flagId, branch, facts, git, github, baseBranch, mergePolicy, store, save };
+  const next = await HANDLERS[state](context);
   return { state, next, flag: store.getFlag(flagId) };
 }

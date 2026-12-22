@@ -18,6 +18,12 @@ export const TERMINAL_STATUSES = new Set([
   STATUS.REFUSED,
 ]);
 
+/** Work that was under way when a tick or a process ended. */
+export const IN_FLIGHT_STATUSES = new Set([STATUS.IN_SURGERY, STATUS.PUSHED, STATUS.PR_OPEN]);
+
+/** Failed attempts that may be repeated before a flag is blocked. */
+export const RETRY_LIMIT = 1;
+
 // A new scan may replace these verdicts. Anything further along belongs to the reconciler.
 const RECLASSIFIABLE = new Set([STATUS.QUEUED, STATUS.REFUSED]);
 
@@ -48,6 +54,11 @@ const SCHEMA = `
     status TEXT NOT NULL,
     note TEXT
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS checkpoints (
+    flagId TEXT PRIMARY KEY,
+    savedAt TEXT NOT NULL,
+    checkpointJson TEXT NOT NULL
+  ) STRICT;
 `;
 
 const UPSERT_FLAG = `
@@ -72,6 +83,7 @@ const NEW_FLAG = {
 export class Store {
   #db;
   #now;
+  #mirror = () => {};
 
   constructor(path, { now = () => new Date() } = {}) {
     this.#db = new DatabaseSync(path);
@@ -83,6 +95,11 @@ export class Store {
 
   close() {
     this.#db.close();
+  }
+
+  /** Copies every later event to a log, so that the log and the database tell the same story. */
+  mirrorEvents(log) {
+    this.#mirror = log;
   }
 
   #transaction(action) {
@@ -112,12 +129,36 @@ export class Store {
     return this.getFlag(id);
   }
 
+  getMetrics(id) {
+    return JSON.parse(this.getFlag(id)?.metricsJson ?? '{}');
+  }
+
+  /** Adds measurements to the ones already stored for a flag. */
+  mergeMetrics(id, changes) {
+    return this.saveFlag(id, { metricsJson: JSON.stringify({ ...this.getMetrics(id), ...changes }) });
+  }
+
+  /**
+   * Spends one retry and reports whether there was one to spend. Call it before retrying, so that a
+   * crash during the retry cannot win the flag another one.
+   */
+  takeRetry(id) {
+    const { changes } = this.#db
+      .prepare('UPDATE flags SET retryCount = retryCount + 1, updatedAt = ? WHERE id = ? AND retryCount < ?')
+      .run(this.#now(), id, RETRY_LIMIT);
+    return Number(changes) === 1;
+  }
+
   /** Stores the classifier's result without disturbing flags whose cleanup has already begun. */
   saveClassification({ queue, ledger }) {
     const verdicts = [
-      ...queue.map(({ id, baseline }) => ({
+      ...queue.map(({ id, baseline, files, winningValue }) => ({
         id,
-        changes: { status: STATUS.QUEUED, metricsJson: JSON.stringify({ baseline }), reason: null },
+        changes: {
+          status: STATUS.QUEUED,
+          metricsJson: JSON.stringify({ baseline, files, winningValue }),
+          reason: null,
+        },
       })),
       ...ledger.map(({ flagId, reason }) => ({
         id: flagId,
@@ -129,6 +170,8 @@ export class Store {
         const current = this.getFlag(id);
         if (current && !RECLASSIFIABLE.has(current.status)) continue;
         this.saveFlag(id, changes);
+        // Every tick scans again, so only a new verdict is worth an event.
+        if (current?.status === changes.status && current.reason === changes.reason) continue;
         this.addEvent({ flagId: id, type: changes.status, message: changes.reason ?? 'approved for cleanup' });
       }
     });
@@ -138,10 +181,27 @@ export class Store {
     this.#db
       .prepare('INSERT INTO events (at, flagId, type, message) VALUES (?, ?, ?, ?)')
       .run(this.#now(), flagId, type, message);
+    this.#mirror([type, flagId, message].filter(Boolean).join(' | '));
   }
 
   listEvents() {
     return this.#db.prepare('SELECT * FROM events ORDER BY id').all();
+  }
+
+  /** Keeps the newest Omega workflow checkpoint of a flag, for a restart to resume from. */
+  saveCheckpoint(flagId, checkpoint) {
+    this.#db
+      .prepare('INSERT OR REPLACE INTO checkpoints (flagId, savedAt, checkpointJson) VALUES (?, ?, ?)')
+      .run(flagId, this.#now(), JSON.stringify(checkpoint));
+  }
+
+  getCheckpoint(flagId) {
+    const row = this.#db.prepare('SELECT * FROM checkpoints WHERE flagId = ?').get(flagId);
+    return row ? { savedAt: row.savedAt, checkpoint: JSON.parse(row.checkpointJson) } : null;
+  }
+
+  clearCheckpoint(flagId) {
+    this.#db.prepare('DELETE FROM checkpoints WHERE flagId = ?').run(flagId);
   }
 
   startRun(pid = process.pid) {

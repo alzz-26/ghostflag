@@ -4,6 +4,10 @@ function toPullRequest({ number, state, merged_at: mergedAt, head }) {
   return { number, isOpen: state === 'open', isMerged: Boolean(mergedAt), headSha: head.sha };
 }
 
+function toCheckRun({ name, status, conclusion, head_sha: headSha }) {
+  return { name, status, conclusion, headSha };
+}
+
 /** The GitHub operations GhostFlag needs, bound to one `owner/name` repository. */
 export function createGitHub({ repository, token, apiUrl = 'https://api.github.com', fetch = globalThis.fetch }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')) {
@@ -40,5 +44,17 @@ export function createGitHub({ repository, token, apiUrl = 'https://api.github.c
     async createPullRequest({ branch, baseBranch, title, body }) {
       return toPullRequest(await request('POST', '/pulls', { head: branch, base: baseBranch, title, body }));
     },
+    async getPullRequest(number) {
+      return toPullRequest(await request('GET', `/pulls/${number}`));
+    },
+    /** The newest run of each check on exactly this commit. */
+    async listCheckRuns(sha) {
+      const { check_runs: runs } = await request('GET', `/commits/${sha}/check-runs?per_page=100`);
+      return runs.map(toCheckRun);
+    },
+    addLabels: (number, labels) => request('POST', `/issues/${number}/labels`, { labels }),
+    /** GitHub refuses the merge when the head is no longer `headSha`. */
+    mergePullRequest: ({ number, headSha }) =>
+      request('PUT', `/pulls/${number}/merge`, { sha: headSha, merge_method: 'squash' }),
   };
 }

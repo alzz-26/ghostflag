@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildManifest } from '../src/agents/archaeologist.js';
+import { buildManifest, findMentions, scanRepository } from '../src/agents/archaeologist.js';
 import { createTargetRepo } from './helpers/target-repo.js';
 
 let repo;
@@ -9,6 +9,26 @@ function scan(files) {
   repo = createTargetRepo(files);
   return buildManifest({ repoPath: repo.cwd, git: repo.git, accessors: ['isEnabled'] });
 }
+
+describe('findMentions', () => {
+  const mentions = (flagId, files) => {
+    repo = createTargetRepo(files);
+    const scan = scanRepository({ repoPath: repo.cwd, git: repo.git, accessors: ['isEnabled'], ids: [flagId] });
+    return findMentions(scan, flagId).map(({ file, line }) => `${file}:${line}`);
+  };
+
+  it('finds a distinctive id in code, comments, titles and config', () => {
+    const files = {
+      'a.js': "// new-checkout\nisEnabled('new-checkout');\nit('works with new-checkout on');\nrun('new-checkout-v2');\n",
+      'b.yml': 'flag: new-checkout\n',
+    };
+    expect(mentions('new-checkout', files)).toEqual(['a.js:1', 'a.js:2', 'a.js:3', 'b.yml:1']);
+  });
+
+  it('does not mistake an ordinary word for the flag of that name', () => {
+    expect(mentions('search', { 'a.js': "// search\nsearch();\nisEnabled('search');\n" })).toEqual(['a.js:3']);
+  });
+});
 
 describe('buildManifest', () => {
   it('lists files, lines, reference kinds and the baseline of each flag', () => {

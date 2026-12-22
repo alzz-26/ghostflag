@@ -53,6 +53,34 @@ describe('Store', () => {
     expect(store.getFlag('b').reason).toBeNull();
   });
 
+  it('allows one retry in total, also after a restart', () => {
+    store.saveFlag('a', {});
+    expect(store.takeRetry('a')).toBe(true);
+    store.close();
+    store = new Store(path);
+    expect(store.getFlag('a').retryCount).toBe(1);
+    expect(store.takeRetry('a')).toBe(false);
+    expect(store.getFlag('a').retryCount).toBe(1);
+  });
+
+  it('keeps workflow checkpoints across a restart until they are cleared', () => {
+    store.saveCheckpoint('a', { phase: 'after_superstep' });
+    store.saveCheckpoint('a', { phase: 'failed' });
+    store.close();
+    store = new Store(path);
+    expect(store.getCheckpoint('a').checkpoint).toEqual({ phase: 'failed' });
+    store.clearCheckpoint('a');
+    expect(store.getCheckpoint('a')).toBeNull();
+  });
+
+  it('reports a verdict once while scans keep repeating it, and copies events to the log', () => {
+    const lines = [];
+    store.mirrorEvents((line) => lines.push(line));
+    store.saveClassification({ queue: [approved('a')], ledger: [refused('b')] });
+    store.saveClassification({ queue: [approved('a')], ledger: [refused('b')] });
+    expect(lines).toEqual(['QUEUED | a | approved for cleanup', 'REFUSED | b | R1: type must be "release"']);
+  });
+
   it('tracks finished runs separately from crashed ones', () => {
     store.finishRun(store.startRun(10), 'done');
     store.startRun(11);
@@ -80,5 +108,22 @@ describe('loadConfig', () => {
     expect(loadConfig({ TARGET_REPO_PATH: 'x' }).accessors).toContain('isEnabled');
     const env = { TARGET_REPO_PATH: 'x', FLAG_ACCESSORS: ' check, ,feature ' };
     expect(loadConfig(env).accessors).toEqual(['check', 'feature']);
+  });
+
+  it('defaults to human merges, a 10-minute gate and an 8-hour night of 15-minute ticks', () => {
+    expect(loadConfig({ TARGET_REPO_PATH: 'x' })).toMatchObject({
+      mergePolicy: 'pr-ready',
+      sonarGateTimeoutMs: 600_000,
+      nightMs: 28_800_000,
+      tickMs: 900_000,
+    });
+  });
+
+  it.each([
+    ['MERGE_POLICY', 'always'],
+    ['SONAR_GATE_TIMEOUT_MS', 'soon'],
+    ['NIGHT_SHIFT_HOURS', '-1'],
+  ])('rejects %s=%s', (name, value) => {
+    expect(() => loadConfig({ TARGET_REPO_PATH: 'x', [name]: value })).toThrow(name);
   });
 });

@@ -6,6 +6,7 @@ node_modules/
 .ghostflag.lock
 .ghostflag.lock.*
 coverage/
+.ghostflag/
 
 .tirion/
 .agents/

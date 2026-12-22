@@ -39,6 +39,26 @@ describe('createGitHub', () => {
     expect(JSON.parse(options.body)).toEqual({ head: 'ghostflag/a', base: 'main', title: 'title', body: 'body' });
   });
 
+  it('reads check runs of one commit', async () => {
+    const run = { name: 'SonarCloud Code Analysis', status: 'completed', conclusion: 'success', head_sha: 'abc' };
+    const { fetch, github } = setup({ check_runs: [run] });
+    expect(await github.listCheckRuns('abc')).toEqual([
+      { name: 'SonarCloud Code Analysis', status: 'completed', conclusion: 'success', headSha: 'abc' },
+    ]);
+    expect(new URL(fetch.mock.calls[0][0]).pathname).toBe('/repos/acme/shop/commits/abc/check-runs');
+  });
+
+  it('labels pull requests and merges only the given commit', async () => {
+    const { fetch, github } = setup({});
+    await github.addLabels(7, ['ready']);
+    await github.mergePullRequest({ number: 7, headSha: 'abc' });
+    const calls = fetch.mock.calls.map(([url, { method, body }]) => [method, new URL(url).pathname, JSON.parse(body)]);
+    expect(calls).toEqual([
+      ['POST', '/repos/acme/shop/issues/7/labels', { labels: ['ready'] }],
+      ['PUT', '/repos/acme/shop/pulls/7/merge', { sha: 'abc', merge_method: 'squash' }],
+    ]);
+  });
+
   it('fails loudly on an error response', async () => {
     const { github } = setup({ message: 'Bad credentials' }, 401);
     await expect(github.findPullRequests('ghostflag/a')).rejects.toThrow(/401.*Bad credentials/);

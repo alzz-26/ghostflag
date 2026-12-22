@@ -10,12 +10,16 @@ function pluginsFor(file) {
   return ['jsx', 'decorators'];
 }
 
+/** Parses one source file. Throws on a syntax error. */
+export function parseSource(code, file, options = {}) {
+  return parse(code, { sourceType: 'unambiguous', sourceFilename: file, plugins: pluginsFor(file), ...options });
+}
+
 /** Parses one source file and returns its flag references and complexity. Throws on a syntax error. */
 export function analyzeSource(code, file, index) {
-  const ast = parse(code, { sourceType: 'unambiguous', sourceFilename: file, plugins: pluginsFor(file) });
   const metrics = createMetrics();
   const references = [];
-  traverse(ast, {
+  traverse(parseSource(code, file), {
     enter(path) {
       metrics.enter(path);
       references.push(...findReferences(path, index));

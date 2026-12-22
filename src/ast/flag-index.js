@@ -1,5 +1,8 @@
 const escapeRegExp = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, String.raw`\$&`);
 
+/** Whether an id cannot be an ordinary word, so that finding it in any text means the flag. */
+export const isDistinctiveId = (id) => /[^A-Za-z]/.test(id);
+
 function toCamelCase(id) {
   return id.replace(/[^A-Za-z0-9]+([A-Za-z0-9])/g, (_, next) => next.toUpperCase());
 }
