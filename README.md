@@ -149,6 +149,19 @@ On startup, the reconciler asks Git and GitHub what happened to each flag instea
 
 The log and the morning report then show `stale lock recovered (dead PID ...)`, a `RESUMED` line with the steps that were skipped, and `WORKTREE_RESET` if Tirion had already edited something. If the kill came after the commit, `SURGERY_SKIPPED` appears instead and Tirion does not run again.
 
+## Live demo repository and run artifacts
+
+- **Target demo repository:** [alzz-26/ghostflag-demo-shop](https://github.com/alzz-26/ghostflag-demo-shop) (public Node/Express repository connected to SonarQube Cloud, with 8 real merged cleanup PRs `#1`–`#8`, 6 safety-policy refusals, and 1 surviving-test block)
+- **6.5-hour unattended run log + Pull-the-Plug recovery:** [runs/night-shift-2026-12-23.log](runs/night-shift-2026-12-23.log) (plus Run 1 in [runs/night-shift-2026-12-22.log](runs/night-shift-2026-12-22.log))
+- **Morning report (generated solely from SQLite):** [runs/morning-report.md](runs/morning-report.md) and [runs/morning-report.html](runs/morning-report.html)
+
+## Tools used
+
+- **Tirion (by Sonar):** Primary coding agent used to build both `ghostflag` and `ghostflag-demo-shop`, and invoked headlessly (`tirion --prompt`) by Omega at runtime for every code change.
+- **Omega (by Future AGI):** Multi-agent workflow orchestration (`AgentWorkflowRunner`), durable scheduling (`DurableRunDueTaskScheduler`), supervised coding worker (`SubagentSupervisor` / `CommandSubagentRunner`), and lesson memory (`ActionEpisodeLedger`).
+- **SonarQube Cloud (by Sonar):** Continuous quality gate on `ghostflag` `main` and automated PR quality gate on `ghostflag-demo-shop`.
+- **Antigravity:** Assisted with architecture review, seeding additional test flags in `ghostflag-demo-shop`, and resolving 5 SonarQube reliability findings on `ghostflag`.
+
 ## License
 
 MIT
